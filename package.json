@@ -1,0 +1,20 @@
+{
+  "name": "animouz",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Animouz - compagnon virtuel (PWA)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "web-push": "^3.6.7",
+    "ws": "^8.22.1",
+    "msedge-tts": "^2.1.1"
+  }
+}
