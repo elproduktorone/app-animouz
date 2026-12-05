@@ -32,7 +32,7 @@ function toast(msg, action) {
   if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = action.fn; t.append(b); }
   clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), action ? 15000 : 3500);
 }
-const APPV = 149; // numéro de version affiché dans le menu
+const APPV = 150; // numéro de version affiché dans le menu
 document.addEventListener('contextmenu', (e) => { if (!(e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
 function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); loadSfx('bisou'); loadSfx('rire'); for (const k in HITSFX) loadSfx(HITSFX[k]); } catch {} }
 addEventListener('pointerdown', unlockAudio, { passive: true }); addEventListener('keydown', unlockAudio, { passive: true });
@@ -719,27 +719,36 @@ function openMenu(type) { // la liste de l'activité prend la place de la barre
   setBtns();
 }
 const backBtn = (t) => '<button class="btn" id="abk" type="button" aria-label="Retour"><span class="e">⬅️</span>' + (t || 'Retour') + '</button>';
-function learnMenu() { // Apprendre : trois sous-menus
+function learnMenu() { // Apprendre : Mon âge / Boutique / Libre
   const ac = $('.acts'); if (!ac) return;
-  ac.innerHTML = backBtn() + '<button class="btn item" id="l-les" type="button"><span class="e">📚</span>Apprendre à Animouz</button><button class="btn item" id="l-rep" type="button"><span class="e">🔁</span>Répéter</button><button class="btn item" id="l-ins" type="button"><span class="e">💡</span>Instinctif</button><button class="btn item" id="l-mod" type="button"><span class="e">🎓</span>Modules</button>';
+  ac.innerHTML = backBtn() + '<button class="btn item" id="l-age" type="button"><span class="e">🎓</span>Mon âge</button><button class="btn item" id="l-shop" type="button"><span class="e">🛍️</span>Boutique</button><button class="btn item" id="l-free" type="button"><span class="e">💬</span>Libre</button>';
   ac.scrollLeft = 0; $('#abk').onclick = actsRender;
-  $('#l-les').onclick = learnBar; $('#l-rep').onclick = repeatBar;
-  $('#l-ins').onclick = () => send('vivi/instinct', {}, 'learn');
-  $('#l-mod').onclick = () => { mpage = 0; modulesBar(); };
+  $('#l-age').onclick = () => { mpage = 0; mmode = 'core'; modulesBar(); };
+  $('#l-shop').onclick = () => { mpage = 0; mmode = 'shop'; modulesBar(); };
+  $('#l-free').onclick = freeMenu;
   setBtns();
 }
+function freeMenu() {
+  const ac = $('.acts'); if (!ac) return;
+  ac.innerHTML = backBtn() + '<button class="btn item" id="l-les" type="button"><span class="e">✍️</span>Lui apprendre un mot</button><button class="btn item" id="l-rep" type="button"><span class="e">🔁</span>Répéter</button><button class="btn item" id="l-ins" type="button"><span class="e">💡</span>Instinctif</button>';
+  ac.scrollLeft = 0; $('#abk').onclick = learnMenu;
+  $('#l-les').onclick = learnBar; $('#l-rep').onclick = repeatBar;
+  $('#l-ins').onclick = () => send('vivi/instinct', {}, 'learn');
+  setBtns();
+}
+let mmode = 'core';
 /* ---------- Modules : Vocabulaire, Maths, Anglais… (leçons + quiz, le carnet est sur le serveur) ---------- */
 async function modulesBar() {
   const ac = $('.acts'); if (!ac) return;
   try { const d = await api('modules'); mods = d.modules; } catch { return; }
   if (!$('.acts')) return;
   mpage = Math.max(0, mpage || 0);
-  const L = mods.slice().sort((p, q) => (p.locked ? 1 : 0) - (q.locked ? 1 : 0));
-  const pg = pager(ac, L, mpage, (p) => { mpage = p; modulesBar(); }, (m) => { const n = m.lessons.filter((l) => l.done).length;
-    return `<button class="btn item lsn" type="button" data-md="${esc(m.id)}"><span class="e">${m.locked ? '🔒' : m.e}</span><span class="lt">${esc(m.name)} <small>${m.locked ? esc(m.locked) : n + '/' + m.lessons.length}</small></span></button>`; });
+  const L = mods.filter((m) => (mmode === 'shop' ? !m.core : m.core)).sort((p, q) => (p.locked ? 1 : 0) - (q.locked ? 1 : 0));
+  const pg = pager(ac, L, mpage, (p) => { mpage = p; modulesBar(); }, (m) => { const n = m.lessons.filter((l) => l.done).length, sub = m.locked ? esc(m.locked) : (!m.owned ? m.price + ' 🪙 à acheter' : n + '/' + m.lessons.length + (n === m.lessons.length ? ' ⭐' : ''));
+    return `<button class="btn item lsn" type="button" data-md="${esc(m.id)}"><span class="e">${m.locked ? '🔒' : m.e}</span><span class="lt">${esc(m.name)} <small>${sub}</small></span></button>`; });
   mpage = pg.page; ac.innerHTML = backBtn() + pg.html; pg.bind();
   ac.scrollLeft = 0; $('#abk').onclick = learnMenu;
-  ac.querySelectorAll('[data-md]').forEach((b) => (b.onclick = () => { const m = mods.find((x) => x.id === b.dataset.md); if (m.locked) { toast('🔒 ' + m.locked); beep(SOUNDS.no); } else { lpg = 0; lessonsBar(m.id); } }));
+  ac.querySelectorAll('[data-md]').forEach((b) => (b.onclick = () => { const m = mods.find((x) => x.id === b.dataset.md); if (m.locked) { toast('🔒 ' + m.locked); beep(SOUNDS.no); } else if (!m.owned) { askConfirm('Acheter « ' + m.name + ' » pour ' + m.price + ' 🪙 ?', 'Acheter').then(async (ok) => { if (!ok) return; lastRes = null; await send('modules/buy', { id: m.id }, 'learn'); if (lastRes && lastRes.modules) mods = lastRes.modules; modulesBar(); }); } else { lpg = 0; lessonsBar(m.id); } }));
   setBtns();
 }
 let mpage = 0, lpg = 0;
@@ -772,7 +781,7 @@ function showOff() { // il montre spontanément ce qu'il a appris
   const t = { 'bébé': 'Moi sait ! Moi sait !', enfant: `Tu veux voir ? Je sais « ${l.name} » !`, adolescent: `Au fait, j’ai bossé « ${l.name} », je gère.`, adulte: `Je me suis perfectionné : « ${l.name} ».` }[vivi.stage] || null;
   if (!t) return false; speak(t, vivi.stage, t); animate('jump'); return true;
 }
-const ABIL = { 'embryon': 1, 'bébé': 2, 'enfant': 3, 'adolescent': 4, 'adulte': 5 };
+const ABIL = { 'bébé': 2, 'enfant': 3, 'adolescent': 4, 'adulte': 5 };
 let themes = [], lthm = null, lpage = 0;
 const PER = 4; // boutons par page dans les menus longs
 function pager(ac, items, page, setPage, render) { // affiche PER boutons + flèches ◀ ▶ (au lieu d'une très longue liste)
@@ -877,7 +886,6 @@ async function send(path, body, type, itemEmoji) {
         if (d.reaction === 'rire') speak('Hi hi hi hi !', st, d.message);
         else if (d.reaction) speak(SAY[d.reaction], st, d.message);
         else if (d.said) speak(d.said, st, d.message);
-        else if (d.ai && st !== 'œuf' && msg) speak(msg, st, d.message); // réponse libre de l'IA : toujours dite à voix haute
         else if (st !== 'œuf' && st !== 'embryon' && st !== 'bébé') speak(msg, st, d.message);
         else say(d.message); };
       if (kiss) setTimeout(go, kd); else go(); }

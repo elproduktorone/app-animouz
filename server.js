@@ -605,21 +605,40 @@ const MIGR = [];
 })();
 pool.query('SELECT 1').then(() => Promise.all(MIGR.map((x) => pool.query('UPDATE skills SET module=$2 WHERE module=$1', x)))).catch(() => {});
 const NEED_OK = 3; // bonnes réponses pour réussir une leçon
+const CORE = ['vocab', 'maths', 'anglais']; // modules « de l'âge » (gratuits) ; les autres s'achètent dans la boutique
+const packPrice = (m) => 25 + 10 * Math.max(0, (m.minLevel || 2) - 2);
+const ownedMods = (v) => (v.counts && v.counts.mods) || [];
+const wordsOf = (l) => l.qs.map((q) => q.ch[0]).filter((x, i, a) => a.indexOf(x) === i);
+const listFr = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1] : a.join(''));
+// Fin d'une leçon : bilan des mots retenus (dit à voix haute), pièces, et bonus quand tout le module est fini.
+async function finishLesson(v, f, stage, rows) {
+  v.counts = v.counts || {};
+  const w = wordsOf(f.l), show = w.slice(0, 4), low = (x) => x.charAt(0).toLowerCase() + x.slice(1);
+  let coins = 8, bonus = '';
+  const doneAll = f.m.lessons.every((l) => l.id === f.l.id || (rows.get(f.m.id + '/' + l.id) || {}).done), md = v.counts.mdone || [];
+  if (doneAll && !md.includes(f.m.id)) { v.counts.mdone = md.concat([f.m.id]); coins += 25; bonus = ' Module « ' + f.m.name + ' » terminé !'; }
+  v.counts.coins = coinsOf(v) + coins;
+  const b = show.map((x) => babble(low(x), stage)), pay = ' (+' + coins + ' pièces)';
+  const said = { bébé: b.join(', ') + ' !', enfant: 'Je sais ! ' + listFr(show.map(low)) + ' !', adolescent: 'C’est dans la poche : ' + listFr(show.map(low)) + '.', adulte: 'Acquis : ' + listFr(show.map(low)) + '.' }[stage] || listFr(show);
+  const message = { bébé: 'Il retient : ' + b.join(', ') + ' !', enfant: 'Youpi ! Maintenant je sais dire : ' + listFr(w) + ' !', adolescent: 'OK, c’est dans la poche : ' + listFr(w) + '.', adulte: 'Leçon acquise : ' + listFr(w) + '.' }[stage] || '';
+  return { said: said.slice(0, 190), message: message + pay + bonus };
+}
 const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
 async function skillRows(uid) {
   const r = await pool.query('SELECT module, lesson, ok, done FROM skills WHERE user_id=$1', [uid]);
   const m = new Map(); r.rows.forEach((x) => m.set(x.module + '/' + x.lesson, x)); return m;
 }
-function moduleState(mod, level, rows) {
+function moduleState(mod, level, rows, own) {
   const doneIn = (id) => MODULES.find((x) => x.id === id).lessons.filter((l) => (rows.get(id + '/' + l.id) || {}).done).length;
   let locked = null;
   if (level < mod.minLevel) locked = 'Il doit grandir un peu (niveau ' + mod.minLevel + ')';
   else if (mod.needs && doneIn(mod.needs.module) < mod.needs.lessons) locked = mod.needs.label;
-  return { id: mod.id, name: mod.name, e: mod.e, locked, lessons: mod.lessons.map((l) => { const r = rows.get(mod.id + '/' + l.id) || {}; return { id: l.id, name: l.name, e: l.e, ok: Math.min(NEED_OK, r.ok || 0), need: NEED_OK, done: !!r.done }; }) };
+  return { id: mod.id, name: mod.name, e: mod.e, locked, core: CORE.includes(mod.id), owned: CORE.includes(mod.id) || (own || []).includes(mod.id), price: packPrice(mod), lessons: mod.lessons.map((l) => { const r = rows.get(mod.id + '/' + l.id) || {}; return { id: l.id, name: l.name, e: l.e, ok: Math.min(NEED_OK, r.ok || 0), need: NEED_OK, done: !!r.done }; }) };
 }
 async function modulesFor(uid, level) {
-  const rows = await skillRows(uid);
-  return { modules: MODULES.map((m) => moduleState(m, level, rows)), need: NEED_OK };
+  const rows = await skillRows(uid), cr = await pool.query('SELECT counts FROM vivis WHERE user_id=$1', [uid]);
+  const own = (cr.rows[0] && cr.rows[0].counts && cr.rows[0].counts.mods) || [];
+  return { modules: MODULES.map((m) => moduleState(m, level, rows, own)), need: NEED_OK };
 }
 const findLesson = (mid, lid) => { const m = MODULES.find((x) => x.id === mid); const l = m && m.lessons.find((x) => x.id === lid); return m && l ? { m, l } : null; };
 app.get('/api/modules', auth, wrap(async (req, res) => {
@@ -627,14 +646,31 @@ app.get('/api/modules', auth, wrap(async (req, res) => {
   if (!v.rows[0]) return res.json({ modules: [], need: NEED_OK });
   res.json(await modulesFor(req.user.id, v.rows[0].level));
 }));
+app.post('/api/modules/buy', auth, wrap(async (req, res) => {
+  const m = MODULES.find((x) => x.id === String(req.body.id || ''));
+  if (!m || CORE.includes(m.id)) return res.status(400).json({ error: 'Module inconnu.' });
+  const out = await withVivi(req.user.id, async (v) => {
+    const no = (message) => ({ ok: false, message, gain: 0, levelUp: false, vivi: view(v) });
+    if (v.level < m.minLevel) return no('Il doit grandir un peu (niveau ' + m.minLevel + ').');
+    if (ownedMods(v).includes(m.id)) return no('Tu l’as déjà !');
+    const c = coinsOf(v), p = packPrice(m);
+    if (c < p) return no('Il te manque ' + (p - c) + ' pièces.');
+    v.counts.coins = c - p; v.counts.mods = ownedMods(v).concat([m.id]);
+    return { ok: true, message: '« ' + m.name + ' » acheté ! Tu peux maintenant l’apprendre à Animouz.', gain: 0, levelUp: false, vivi: view(v) };
+  });
+  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  out.modules = (await modulesFor(req.user.id, out.vivi.level)).modules;
+  res.json(out);
+}));
 app.post('/api/vivi/module/learn', auth, wrap(async (req, res) => {
   const f = findLesson(String(req.body.module || ''), String(req.body.lesson || ''));
   if (!f) return res.status(400).json({ error: 'Le\u00e7on inconnue.' });
   const out = await withVivi(req.user.id, async (v, c) => {
     const none = (message) => ({ ok: false, message, gain: 0, levelUp: false, vivi: view(v) });
     if (v.level <= 1) return none('Il est encore dans son \u0153uf, il ne peut pas apprendre.');
-    const rows = await skillRows(req.user.id), st = moduleState(f.m, v.level, rows);
+    const rows = await skillRows(req.user.id), st = moduleState(f.m, v.level, rows, ownedMods(v));
     if (st.locked) return none(st.locked + '.');
+    if (!st.owned) return none('Achète d’abord ce module dans la boutique d’Animouz.');
     if (!cooldown(v, 'lastMod', 3e3)) return none('Laisse-lui le temps de souffler !');
     const stage = stageOf(v.level), cur = rows.get(f.m.id + '/' + f.l.id) || {}, first = !cur.done;
     if (first) {
@@ -648,7 +684,8 @@ app.post('/api/vivi/module/learn', auth, wrap(async (req, res) => {
     const message = first
       ? { b\u00e9b\u00e9: 'Il \u00e9coute avec de grands yeux\u2026 et il retient !', enfant: 'Youpi ! J\u2019ai appris \u00ab ' + n + ' \u00bb !', adolescent: 'OK, c\u2019est not\u00e9 : \u00ab ' + n + ' \u00bb, je g\u00e8re.', adulte: 'Le\u00e7on apprise : \u00ab ' + n + ' \u00bb. Merci !' }[stage]
       : { b\u00e9b\u00e9: 'Il \u00e9coute encore, tout content.', enfant: 'Je r\u00e9vise \u00ab ' + n + ' \u00bb !', adolescent: 'Petite r\u00e9vision de \u00ab ' + n + ' \u00bb.', adulte: 'R\u00e9vision de \u00ab ' + n + ' \u00bb.' }[stage];
-    return { ok: true, message, lessonDone: first, gain, levelUp, vivi: view(v) };
+    const extra = first ? await finishLesson(v, f, stage, rows) : null;
+    return { ok: true, message: extra ? extra.message : message, said: extra ? extra.said : undefined, lessonDone: first, gain, levelUp, vivi: view(v) };
   });
   if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
   out.memories = await recentMemories(req.user.id);
@@ -660,8 +697,10 @@ app.post('/api/vivi/module/ask', auth, wrap(async (req, res) => {
   if (!f) return res.status(400).json({ error: 'Leçon inconnue.' });
   const v = await pool.query('SELECT level FROM vivis WHERE user_id=$1', [req.user.id]);
   if (!v.rows[0]) return res.status(404).json({ error: 'Pas de VIVI' });
-  const st = moduleState(f.m, v.rows[0].level, await skillRows(req.user.id));
+  const cr = await pool.query('SELECT counts FROM vivis WHERE user_id=$1', [req.user.id]);
+  const st = moduleState(f.m, v.rows[0].level, await skillRows(req.user.id), (cr.rows[0] && cr.rows[0].counts && cr.rows[0].counts.mods) || []);
   if (st.locked) return res.status(400).json({ error: st.locked + '.' });
+  if (!st.owned) return res.status(400).json({ error: 'Achète d’abord ce module dans la boutique.' });
   const qid = Math.floor(Math.random() * f.l.qs.length), q = f.l.qs[qid];
   res.json({ qid, q: q.q, ask: q.ask, choices: shuffle(q.ch) });
 }));
@@ -672,8 +711,9 @@ app.post('/api/vivi/module/answer', auth, wrap(async (req, res) => {
   const q = f.l.qs[qid], good = q.ch[0], right = choice === good;
   const out = await withVivi(req.user.id, async (v, c) => {
     const none = (message) => ({ ok: false, message, gain: 0, levelUp: false, vivi: view(v) });
-    const rows = await skillRows(req.user.id), st = moduleState(f.m, v.level, rows);
+    const rows = await skillRows(req.user.id), st = moduleState(f.m, v.level, rows, ownedMods(v));
     if (st.locked) return none(st.locked + '.');
+    if (!st.owned) return none('Achète d’abord ce module dans la boutique d’Animouz.');
     const stage = stageOf(v.level), cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
     const cur = rows.get(f.m.id + '/' + f.l.id) || { ok: 0, done: false };
     let gain = 0, levelUp = false, done = cur.done, ok = cur.ok, message, said, lessonDone = false;
@@ -691,6 +731,7 @@ app.post('/api/vivi/module/answer', auth, wrap(async (req, res) => {
     }
     await c.query('INSERT INTO skills(user_id,module,lesson,ok,tries,done) VALUES($1,$2,$3,$4,1,$5) ON CONFLICT(user_id,module,lesson) DO UPDATE SET ok=$4, tries=skills.tries+1, done=$5, updated_at=now()', [req.user.id, f.m.id, f.l.id, ok, done]);
     if (gain) levelUp = addXp(v, gain);
+    if (lessonDone) { const extra = await finishLesson(v, f, stage, rows); message = extra.message; said = extra.said; }
     return { ok: true, correct: right, answer: good, lessonDone, message, said: right ? said : undefined, reaction: right ? undefined : 'yeux', gain, levelUp, vivi: view(v), progress: Math.min(NEED_OK, ok), need: NEED_OK };
   });
   if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
