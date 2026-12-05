@@ -32,7 +32,7 @@ function toast(msg, action) {
   if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = action.fn; t.append(b); }
   clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), action ? 15000 : 3500);
 }
-const APPV = 151; // numéro de version affiché dans le menu
+const APPV = 152; // numéro de version affiché dans le menu
 document.addEventListener('contextmenu', (e) => { if (!(e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
 function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); loadSfx('bisou'); loadSfx('rire'); for (const k in HITSFX) loadSfx(HITSFX[k]); } catch {} }
 addEventListener('pointerdown', unlockAudio, { passive: true }); addEventListener('keydown', unlockAudio, { passive: true });
@@ -883,13 +883,14 @@ async function send(path, body, type, itemEmoji) {
     { const st = vivi.stage, SAY = { rire: 'Hi hi hi hi !', yeux: 'Hein ?', pleurs: 'Bou hou hou !' };
       const kiss = typeof d.message === 'string' && /^\s*Mouah\s*!?\s*/i.test(d.message), msg = kiss ? d.message.replace(/^\s*Mouah\s*!?\s*/i, '') : d.message; // « Mouah ! » = vrai bruit de bisou, pas un mot
       let kd = 420; if (kiss) { const ms = playSfx('bisou'); if (ms) kd = Math.min(1100, ms * .75); else impact('💋'); } // vrai bisou enregistré, sinon bruit synthétisé
-      const go = () => {
-        if (d.reaction === 'rire') speak('Hi hi hi hi !', st, d.message);
-        else if (d.reaction) speak(SAY[d.reaction], st, d.message);
-        else if (d.said) speak(d.said, st, d.message);
-        else if (st === 'bébé' && d.ok !== false) speak(BABYSAY[type] || 'Ba ba !', st, d.message); // le bébé fait un petit bruit adapté à l'action (le texte reste dans la bulle)
-        else if (st !== 'œuf' && st !== 'embryon' && st !== 'bébé') speak(msg, st, d.message);
-        else say(d.message); };
+      const go = () => { // règle : le texte de la bulle EST ce qui est dit à voix haute (adapté à l'âge)
+        const extra = typeof msg === 'string' ? (msg.match(/\s*\(\+\d+ pièces\).*$/) || [''])[0].trim() : '', clean = typeof msg === 'string' ? msg.replace(/\s*\(\+\d+ pièces\).*$/, '').trim() : '';
+        let t;
+        if (d.reaction) t = SAY[d.reaction];
+        else if (st === 'bébé') t = d.said || (type !== 'talk' && d.ok !== false ? BABYSAY[type] : '') || clean;
+        else t = clean || d.said || '';
+        if (extra) toast(extra);
+        if (st === 'œuf' || !t) say(d.message); else speak(t, st, t); };
       if (kiss) setTimeout(go, kd); else go(); }
     if (d.ok === false) beep(SOUNDS.no); else {
       let anim = null; if (itemEmoji) { if (type === 'feed') anim = eatAnim(itemEmoji); else if (type === 'hit') anim = hitAnim(itemEmoji); else throwItem(itemEmoji); }

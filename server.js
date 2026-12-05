@@ -620,7 +620,7 @@ async function finishLesson(v, f, stage, rows) {
   v.counts.coins = coinsOf(v) + coins;
   const b = show.map((x) => babble(low(x), stage)), pay = ' (+' + coins + ' pièces)';
   const said = { bébé: b.join(', ') + ' !', enfant: 'Je sais ! ' + listFr(show.map(low)) + ' !', adolescent: 'C’est dans la poche : ' + listFr(show.map(low)) + '.', adulte: 'Acquis : ' + listFr(show.map(low)) + '.' }[stage] || listFr(show);
-  const message = { bébé: 'Il retient : ' + b.join(', ') + ' !', enfant: 'Youpi ! Maintenant je sais dire : ' + listFr(w) + ' !', adolescent: 'OK, c’est dans la poche : ' + listFr(w) + '.', adulte: 'Leçon acquise : ' + listFr(w) + '.' }[stage] || '';
+  const message = { bébé: 'Il retient : ' + b.join(', ') + ' !', enfant: 'Youpi ! Maintenant je sais dire : ' + listFr(show.map(low)) + ' !', adolescent: 'OK, c’est dans la poche : ' + listFr(show.map(low)) + '.', adulte: 'Leçon acquise : ' + listFr(show.map(low)) + '.' }[stage] || '';
   return { said: said.slice(0, 190), message: message + pay + bonus };
 }
 const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
