@@ -32,7 +32,7 @@ function toast(msg, action) {
   if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = action.fn; t.append(b); }
   clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), action ? 15000 : 3500);
 }
-const APPV = 148; // numéro de version affiché dans le menu
+const APPV = 149; // numéro de version affiché dans le menu
 document.addEventListener('contextmenu', (e) => { if (!(e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
 function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); loadSfx('bisou'); loadSfx('rire'); for (const k in HITSFX) loadSfx(HITSFX[k]); } catch {} }
 addEventListener('pointerdown', unlockAudio, { passive: true }); addEventListener('keydown', unlockAudio, { passive: true });
@@ -877,6 +877,7 @@ async function send(path, body, type, itemEmoji) {
         if (d.reaction === 'rire') speak('Hi hi hi hi !', st, d.message);
         else if (d.reaction) speak(SAY[d.reaction], st, d.message);
         else if (d.said) speak(d.said, st, d.message);
+        else if (d.ai && st !== 'œuf' && msg) speak(msg, st, d.message); // réponse libre de l'IA : toujours dite à voix haute
         else if (st !== 'œuf' && st !== 'embryon' && st !== 'bébé') speak(msg, st, d.message);
         else say(d.message); };
       if (kiss) setTimeout(go, kd); else go(); }
