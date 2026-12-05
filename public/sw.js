@@ -1,6 +1,6 @@
 'use strict';
 // Service worker VIVI : met en cache l'application, jamais les données de l'API.
-const CACHE = 'vivi-v148';
+const CACHE = 'vivi-v151';
 const SHELL = ['/', '/app.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
