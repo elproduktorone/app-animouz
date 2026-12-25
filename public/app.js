@@ -32,7 +32,7 @@ function toast(msg, action) {
   if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = action.fn; t.append(b); }
   clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), action ? 15000 : 3500);
 }
-const APPV = 152; // numéro de version affiché dans le menu
+const APPV = 153; // numéro de version affiché dans le menu
 document.addEventListener('contextmenu', (e) => { if (!(e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
 function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); loadSfx('bisou'); loadSfx('rire'); for (const k in HITSFX) loadSfx(HITSFX[k]); } catch {} }
 addEventListener('pointerdown', unlockAudio, { passive: true }); addEventListener('keydown', unlockAudio, { passive: true });
@@ -228,6 +228,8 @@ function tickClock() {
   c.innerHTML = `🎂 Âge <b>${fmtC(vivi.ageSec + dt)}</b> · ⏱️ Ensemble <b>${fmtC((vivi.totalSec || 0) + live)}</b> · 📅 Aujourd’hui <b>${fmtC((vivi.todaySec || 0) + live)}</b>`;
 }
 setInterval(tickClock, 1000);
+function tod() { const h = new Date().getHours(); document.body.dataset.tod = h < 6 ? 'nuit' : h < 11 ? 'matin' : h < 18 ? 'jour' : h < 21 ? 'soir' : 'nuit'; }
+tod(); setInterval(tod, 60000);
 let lastCnt = document.hidden ? 0 : Date.now();
 const pDay = () => new Date().toLocaleDateString('fr-CA');
 function offQ(add) { try { const q = JSON.parse(localStorage.getItem('vivi-offsec') || '{}'); if (add) { const k = pDay(); q[k] = (q[k] || 0) + add; localStorage.setItem('vivi-offsec', JSON.stringify(q)); } return q; } catch { return {}; } }
@@ -475,15 +477,20 @@ function faceAnim(act, ms) {
   step();
   if (act !== 'idle') { faceTimer = setInterval(step, FSPD[act]); faceEnd = setTimeout(() => faceAnim('idle'), ms); }
 }
-function animePost(svg, v) {
-  const c = v.color, st = mix(c, -.5), w = 2.8, cel = `<defs><linearGradient id="cel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${mix(c, .18)}"/><stop offset=".58" stop-color="${mix(c, .18)}"/><stop offset=".6" stop-color="${mix(c, -.12)}"/><stop offset="1" stop-color="${mix(c, -.12)}"/></linearGradient></defs>`;
-  svg = svg.replace(/(<svg[^>]*>)/, '$1' + cel);
+function animePost(svg, v) { // rendu « peluche réaliste » : volumes en dégradé, contours fins, ombre portée douce
+  const c = v.color, k = 'v' + (++artN), line = mix(c, -.55), W = 1.5;
+  const rad = (id, col) => `<radialGradient id="${id}" cx=".34" cy=".28" r=".82" fx=".3" fy=".22"><stop offset="0" stop-color="${mix(col, .34)}"/><stop offset=".38" stop-color="${mix(col, .08)}"/><stop offset=".78" stop-color="${col}"/><stop offset="1" stop-color="${mix(col, -.26)}"/></radialGradient>`;
+  const cols = [['b', c], ['d', mix(c, -.22)], ['l', mix(c, .45)], ['y', mix(c, .72)], ['m', mix(c, .55)]];
+  const defs = `<defs>${cols.map(([n, col]) => rad(k + n, col)).join('')}<radialGradient id="${k}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#2b1a2a" stop-opacity=".42"/><stop offset=".6" stop-color="#2b1a2a" stop-opacity=".16"/><stop offset="1" stop-color="#2b1a2a" stop-opacity="0"/></radialGradient>` +
+    `<linearGradient id="${k}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".0"/><stop offset=".72" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".22"/></linearGradient></defs>`;
+  svg = svg.replace(/(<svg[^>]*>)/, '$1' + defs);
+  svg = svg.split('fill="#0001"').join(`fill="url(#${k}s)"`).replace(/<ellipse cx="100" cy="188" rx="(\d+)" ry="7"/, (m, r) => `<ellipse cx="100" cy="187" rx="${+r + 10}" ry="9"`);
   if (v.stage === 'œuf') {
-    svg = svg.replace(`fill="${c}"/>`, `fill="url(#cel)" stroke="${st}" stroke-width="3.2"/>`).replace('fill="#8ecae6"/>', `fill="#8ecae6" stroke="#4a7d96" stroke-width="3" stroke-linejoin="round"/>`);
+    svg = svg.replace(`fill="${c}"/>`, `fill="url(#${k}b)" stroke="${line}" stroke-opacity=".55" stroke-width="${W}"/>`).replace('fill="#8ecae6"/>', `fill="#8ecae6" stroke="#4a7d96" stroke-opacity=".7" stroke-width="2" stroke-linejoin="round"/>`);
     return svg.replace(/<\/svg>$/, sparkle(150, 58, 7, '#fff') + sparkle(48, 96, 5, '#fff') + '</svg>');
   }
-  svg = svg.split(`fill="${c}"`).join('fill="url(#cel)"');
-  for (const q of ['url(#cel)', mix(c, -.22), mix(c, .45), mix(c, .72), mix(c, .55)]) svg = svg.split(`fill="${q}"`).join(`fill="${q}" stroke="${st}" stroke-width="${w}" stroke-linejoin="round"`);
+  const map = [[c, 'b'], [mix(c, -.22), 'd'], [mix(c, .45), 'l'], [mix(c, .72), 'y'], [mix(c, .55), 'm']];
+  for (const [col, n] of map) svg = svg.split(`fill="${col}"`).join(`fill="url(#${k}${n})" stroke="${line}" stroke-opacity=".5" stroke-width="${W}" stroke-linejoin="round"`);
   return svg;
 }
 function viviSvg(v, mood, rx) { if (PREV) v = Object.assign({}, v, PREV); return animePost(partsPost(viviSvgRaw(v, mood, rx)), v); }
@@ -730,7 +737,7 @@ function learnMenu() { // Apprendre : Mon âge / Boutique / Libre
 }
 function freeMenu() {
   const ac = $('.acts'); if (!ac) return;
-  ac.innerHTML = backBtn() + '<button class="btn item" id="l-les" type="button"><span class="e">✍️</span>Lui apprendre un mot</button><button class="btn item" id="l-rep" type="button"><span class="e">🔁</span>Répéter</button><button class="btn item" id="l-ins" type="button"><span class="e">💡</span>Instinctif</button>';
+  ac.innerHTML = backBtn() + '<button class="btn item" id="l-les" type="button"><span class="e">✍️</span>Un mot</button><button class="btn item" id="l-rep" type="button"><span class="e">🔁</span>Répéter</button><button class="btn item" id="l-ins" type="button"><span class="e">💡</span>Instinctif</button>';
   ac.scrollLeft = 0; $('#abk').onclick = learnMenu;
   $('#l-les').onclick = learnBar; $('#l-rep').onclick = repeatBar;
   $('#l-ins').onclick = () => send('vivi/instinct', {}, 'learn');
@@ -898,6 +905,7 @@ async function send(path, body, type, itemEmoji) {
       const [a, e] = (d.reaction && RA[d.reaction]) || ANIM[type] || ['jump', '✨']; if (!anim) { animate(a); fx(e); } if (type !== 'hit') beep(SOUNDS[d.reaction] || SOUNDS[type] || SOUNDS.talk);
       if (type === 'cover') { const s = $('#stage'); if (s) { s.classList.add('covered'); setTimeout(() => s.classList.remove('covered'), 4500); } }
       if (d.gain) toast('+' + d.gain + ' XP');
+      if (d.learnedNow) setTimeout(() => toast('💡 ' + vivi.name + ' a retenu quelque chose sur toi'), 1300);
       if (anim) await anim;
       if (d.levelUp) { fx('⭐'); beep(SOUNDS.up); toast('Niveau ' + vivi.level + ' ! 🎉'); }
       const nb = vivi.badges.filter((b) => !old.has(b.id)); if (nb.length) setTimeout(() => toast('Nouvelle récompense : ' + nb[0].label), d.levelUp ? 1800 : 600);

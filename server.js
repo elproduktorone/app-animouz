@@ -246,7 +246,7 @@ const ITEMS = {
     plaid: I('⭐', 'Plaid étoilé', { fx: { happiness: 9, affection: 3, energy: 8 }, xp: 6, egg: true, msgs: ['Un plaid plein d’étoiles, trop joli !'], egm: ['L’œuf scintille sous les étoiles.'] }),
     bouillotte: I('♨️', 'Bouillotte', { fx: { happiness: 7, affection: 4, energy: 12 }, xp: 6, egg: true, msgs: ['Une bouillotte chaude, quel bonheur !'], egm: ['L’œuf se réchauffe doucement.'] })
   },
-  hit: { // frapper ne rapporte jamais d'XP : VIVI est moins heureux et moins affectueux (sauf les jeux rigolos)
+  hit: { // frapper ne rapporte jamais d'XP : Animouz est moins heureux et moins affectueux (sauf les jeux rigolos)
     main: I('👋', 'Tape', { fx: { happiness: -8, affection: -4, health: -4, satiety: -3 }, xp: 0, egg: true, msgs: ['Aïe !', 'Ouille !'], egm: ['Toc ! L’œuf semble inquiet.'] }),
     balle: I('🏀', 'Balle', { fx: { happiness: -8, affection: -4, health: -4, satiety: -3 }, xp: 0, egg: true, msgs: ['Aïe !', 'Ouille !'], egm: ['Boing ! L’œuf tremble…'] }),
     gant: I('🥊', 'Gant de boxe', { fx: { happiness: -12, affection: -6, health: -7, satiety: -5 }, xp: 0, egg: true, msgs: ['Ouille, ça fait mal !', 'Pas drôle du tout !'], egm: ['L’œuf tremble… il n’a pas aimé.'] }),
@@ -341,7 +341,7 @@ app.post('/api/vivi', auth, wrap(async (req, res) => {
   if (name.length < 1 || name.length > 15) return res.status(400).json({ error: 'Le nom doit faire entre 1 et 15 caractères.' });
   if (!COLORS.includes(color)) return res.status(400).json({ error: 'Couleur invalide.' });
   const r = await pool.query('INSERT INTO vivis(user_id,name,color) VALUES($1,$2,$3) ON CONFLICT (user_id) DO NOTHING RETURNING id', [req.user.id, name, color]);
-  if (!r.rows[0]) return res.status(409).json({ error: 'Tu as déjà un VIVI.' });
+  if (!r.rows[0]) return res.status(409).json({ error: 'Tu as déjà un Animouz.' });
   res.json({ ok: true });
 }));
 app.get('/api/vivi', auth, wrap(async (req, res) => {
@@ -368,7 +368,7 @@ app.post('/api/games/score', auth, wrap(async (req, res) => {
   const game = String(req.body.game || ''), score = Math.floor(Number(req.body.score));
   if (!GAME_IDS.includes(game) || !Number.isFinite(score) || score < 0 || score > 99999) return res.status(400).json({ error: 'Score invalide' });
   const v = await pool.query('SELECT 1 FROM vivis WHERE user_id=$1', [req.user.id]);
-  if (!v.rows[0]) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!v.rows[0]) return res.status(404).json({ error: 'Pas d’Animouz' });
   const old = await pool.query('SELECT best FROM game_scores WHERE user_id=$1 AND game=$2', [req.user.id, game]);
   const prev = old.rows[0] ? old.rows[0].best : 0;
   const rb = old.rows[0] ? Number((await pool.query('SELECT count(*)+1 AS r FROM game_scores WHERE game=$1 AND best>$2', [game, prev])).rows[0].r) : null;
@@ -404,7 +404,7 @@ app.post('/api/vivi/ping', auth, wrap(async (req, res) => {
     if (ex >= 1) { v.counts.total = (v.counts.total || 0) + ex; if (v.counts.day === k) v.counts.today = (v.counts.today || 0) + ex; await addPresence(c, req.user.id, k, ex); }
     return { vivi: view(v) };
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   res.json(out);
 }));
 app.get('/api/items', auth, (req, res) => {
@@ -436,7 +436,7 @@ app.post('/api/vivi/action', auth, wrap(async (req, res) => {
     }
     return { ok: r.ok, message: r.msg, reaction: r.ok ? r.reaction : undefined, gain, levelUp, vivi: view(v) };
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   res.json(out);
 }));
 
@@ -454,7 +454,7 @@ const LESSONS = [
   { id: 'chaussettes', text: 'Les chaussettes de l’archiduchesse sont-elles sèches', d: 5 },
   { id: 'anticonst', text: 'Anticonstitutionnellement', d: 5 }
 ];
-// Thèmes pour « Apprendre à VIVI » : on choisit un thème, puis un mot (d = difficulté 1 à 5).
+// Thèmes pour « Apprendre » : on choisit un thème, puis un mot (d = difficulté 1 à 5).
 const THEMES = [{ id: 'mots', name: 'Premiers mots', e: '👶' }, { id: 'poli', name: 'Politesse', e: '🙏' }, { id: 'fam', name: 'Famille', e: '👪' }, { id: 'ani', name: 'Animaux', e: '🐾' },
   { id: 'nat', name: 'Nature', e: '🌳' }, { id: 'mang', name: 'Manger', e: '🍽️' }, { id: 'jeux', name: 'Jeux', e: '🧸' }, { id: 'corps', name: 'Corps', e: '🖐️' }, { id: 'maison', name: 'Maison', e: '🏠' },
   { id: 'phr', name: 'Phrases', e: '💬' }, { id: 'def', name: 'Défis', e: '🏆' }];
@@ -572,7 +572,7 @@ app.post('/api/vivi/learn', auth, wrap(async (req, res) => {
     const message = stage === 'adolescent' || stage === 'adulte' ? 'Merci, je m’en souviendrai : « ' + said + ' » !' : 'Il essaie de répéter : « ' + said.charAt(0).toUpperCase() + said.slice(1) + ' ! »';
     return { ok: true, message, said, learnedNow: true, gain: 8, levelUp, vivi: view(v) };
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   out.memories = await recentMemories(req.user.id);
   out.learned = await learnedIds(req.user.id);
   res.json(out);
@@ -658,7 +658,7 @@ app.post('/api/modules/buy', auth, wrap(async (req, res) => {
     v.counts.coins = c - p; v.counts.mods = ownedMods(v).concat([m.id]);
     return { ok: true, message: '« ' + m.name + ' » acheté ! Tu peux maintenant l’apprendre à Animouz.', gain: 0, levelUp: false, vivi: view(v) };
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   out.modules = (await modulesFor(req.user.id, out.vivi.level)).modules;
   res.json(out);
 }));
@@ -687,7 +687,7 @@ app.post('/api/vivi/module/learn', auth, wrap(async (req, res) => {
     const extra = first ? await finishLesson(v, f, stage, rows) : null;
     return { ok: true, message: extra ? extra.message : message, said: extra ? extra.said : undefined, lessonDone: first, gain, levelUp, vivi: view(v) };
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   out.memories = await recentMemories(req.user.id);
   out.modules = (await modulesFor(req.user.id, out.vivi.level)).modules;
   res.json(out);
@@ -696,7 +696,7 @@ app.post('/api/vivi/module/ask', auth, wrap(async (req, res) => {
   const f = findLesson(String(req.body.module || ''), String(req.body.lesson || ''));
   if (!f) return res.status(400).json({ error: 'Leçon inconnue.' });
   const v = await pool.query('SELECT level FROM vivis WHERE user_id=$1', [req.user.id]);
-  if (!v.rows[0]) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!v.rows[0]) return res.status(404).json({ error: 'Pas d’Animouz' });
   const cr = await pool.query('SELECT counts FROM vivis WHERE user_id=$1', [req.user.id]);
   const st = moduleState(f.m, v.rows[0].level, await skillRows(req.user.id), (cr.rows[0] && cr.rows[0].counts && cr.rows[0].counts.mods) || []);
   if (st.locked) return res.status(400).json({ error: st.locked + '.' });
@@ -734,7 +734,7 @@ app.post('/api/vivi/module/answer', auth, wrap(async (req, res) => {
     if (lessonDone) { const extra = await finishLesson(v, f, stage, rows); message = extra.message; said = extra.said; }
     return { ok: true, correct: right, answer: good, lessonDone, message, said: right ? said : undefined, reaction: right ? undefined : 'yeux', gain, levelUp, vivi: view(v), progress: Math.min(NEED_OK, ok), need: NEED_OK };
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   out.memories = await recentMemories(req.user.id);
   out.modules = (await modulesFor(req.user.id, out.vivi.level)).modules;
   res.json(out);
@@ -773,7 +773,7 @@ const shopAcc = (v) => (v.counts && v.counts.acc) || { bow: v.level >= 3 ? 'bow'
 const shopState = (v) => ({ coins: coinsOf(v), owned: Array.from(shopOwned(v)), acc: shopAcc(v), cust: custOf(v), items: SHOP, level: v.level, cols: COLS, eyemods: EYEMODS });
 app.get('/api/shop', auth, wrap(async (req, res) => {
   const out = await withVivi(req.user.id, async (v) => shopState(v));
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   res.json(out);
 }));
 app.post('/api/shop/buy', auth, wrap(async (req, res) => {
@@ -789,7 +789,7 @@ app.post('/api/shop/buy', auth, wrap(async (req, res) => {
     v.counts.acc = Object.assign({}, shopAcc(v), { [it.slot]: it.id });
     return Object.assign({ ok: true, message: it.name + ' acheté !' }, shopState(v), { vivi: view(v) });
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   res.json(out);
 }));
 app.post('/api/shop/style', auth, wrap(async (req, res) => {
@@ -801,7 +801,7 @@ app.post('/api/shop/style', auth, wrap(async (req, res) => {
     v.counts.cust = Object.assign({}, custOf(v), { [id]: { c, m } });
     return Object.assign({ ok: true, message: '' }, shopState(v), { vivi: view(v) });
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   res.json(out);
 }));
 app.post('/api/shop/equip', auth, wrap(async (req, res) => {
@@ -812,7 +812,7 @@ app.post('/api/shop/equip', auth, wrap(async (req, res) => {
     v.counts.acc = Object.assign({}, shopAcc(v), { [slot]: id });
     return Object.assign({ ok: true, message: id ? 'Il le porte !' : 'Retiré.' }, shopState(v), { vivi: view(v) });
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   res.json(out);
 }));
 app.post('/api/shop/reset', auth, wrap(async (req, res) => {
@@ -820,7 +820,7 @@ app.post('/api/shop/reset', auth, wrap(async (req, res) => {
     v.counts.acc = Object.fromEntries(SLOTS.map((k) => [k, null])); v.counts.cust = {};
     return Object.assign({ ok: true, message: 'Ton Animouz est revenu à la normale.' }, shopState(v), { vivi: view(v) });
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   res.json(out);
 }));
 require('./push')({ app, pool, auth, wrap, applyTime });
@@ -888,7 +888,7 @@ app.post('/api/vivi/instinct', auth, wrap(async (req, res) => {
     const levelUp = addXp(v, 5), said = babble(unPre(text), stage);
     return { ok: true, message: stage === 'adolescent' || stage === 'adulte' ? 'Tiens, j’ai inventé : « ' + said + ' » !' : 'Il invente : « ' + cap(said) + ' ! »', said, learnedNow: true, gain: 5, levelUp, vivi: view(v) };
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   out.memories = await recentMemories(req.user.id);
   out.learned = await learnedIds(req.user.id);
   res.json(out);
@@ -904,7 +904,7 @@ app.post('/api/vivi/talk', auth, wrap(async (req, res) => {
   let message;
   if (best) message = 'Je me souviens : tu m’as dit « ' + (best.length > 120 ? best.slice(0, 117) + '…' : best) + ' »';
   else if (mem.length && Math.random() < 0.3) message = 'Je repense à ce que tu m’as appris : « ' + pick(mem).text.slice(0, 100) + ' »';
-  else message = pick(['Hmm, je ne comprends pas tout, mais j’aime t’écouter !', 'Raconte-moi encore !', 'Tu peux m’apprendre des choses avec « Apprendre à VIVI ».']);
+  else message = pick(['Hmm, je ne comprends pas tout, mais j’aime t’écouter !', 'Raconte-moi encore !', 'Tu peux m’apprendre des choses avec « Apprendre ».']);
   const out = await withVivi(req.user.id, (v) => {
     if (v.level <= 1) return { ok: false, message: 'Il est encore dans son œuf, il ne t’entend pas encore.', gain: 0, levelUp: false, vivi: view(v) };
     const gain = cooldown(v, 'lastTalk', 15e3) ? 1 : 0;
@@ -912,7 +912,7 @@ app.post('/api/vivi/talk', auth, wrap(async (req, res) => {
     const levelUp = gain ? addXp(v, gain) : false;
     return { ok: true, message, gain, levelUp, vivi: view(v) };
   });
-  if (!out) return res.status(404).json({ error: 'Pas de VIVI' });
+  if (!out) return res.status(404).json({ error: 'Pas d’Animouz' });
   res.json(out);
 }));
 
